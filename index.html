@@ -2038,17 +2038,36 @@ function logoutAccessGate() {
   location.reload();
 }
 
+const AUTO_ACCESS_TOKEN = ""; // Chỉ dùng cho bản mở trực tiếp cá nhân, giữ rỗng trên bản công khai index.html
+
 async function initAccessGate() {
   // Reuse transparent school logo from topbar so zero extra base64 duplication
   const topLogo = document.querySelector('.brand-emblem img');
   const gateLogo = document.getElementById('gateLogoImg');
   if (topLogo && gateLogo) gateLogo.src = topLogo.src;
 
-  const savedToken = (sessionStorage.getItem(ACCESS_TOKEN_SS_KEY) || localStorage.getItem(ACCESS_TOKEN_LS_KEY) || '').trim();
+  // Hỗ trợ đăng nhập nhanh 1-chạm qua link bookmark riêng (#key=... hoặc ?key=...) rồi tự xóa khỏi thanh địa chỉ
+  let urlToken = '';
+  try {
+    const hashStr = String(window.location.hash || '');
+    const mHash = hashStr.match(/[#&]key=([^&]+)/i);
+    if (mHash && mHash[1]) urlToken = decodeURIComponent(mHash[1]).trim();
+    if (!urlToken) {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('key')) urlToken = String(sp.get('key')).trim();
+    }
+    if (urlToken) {
+      localStorage.setItem(ACCESS_TOKEN_LS_KEY, urlToken);
+      sessionStorage.removeItem(ACCESS_TOKEN_SS_KEY);
+      try { window.history.replaceState(null, '', window.location.pathname); } catch (_) {}
+    }
+  } catch (_) {}
+
+  const savedToken = (urlToken || AUTO_ACCESS_TOKEN || sessionStorage.getItem(ACCESS_TOKEN_SS_KEY) || localStorage.getItem(ACCESS_TOKEN_LS_KEY) || '').trim();
   if (savedToken && getScriptUrl()) {
     const btn = document.getElementById('gateLoginBtn');
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang khôi phục phiên đăng nhập...'; }
-    showGateMsg('Đang xác thực tự động phiên đăng nhập đã lưu...', 'info');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang vào hệ thống...'; }
+    showGateMsg('Đang tự động xác thực và mở cổng KPI...', 'info');
     try {
       const auth = await verifyTokenRemote(savedToken);
       await unlockPortalWithAuth(auth, savedToken);
@@ -3771,6 +3790,7 @@ function exportBoundHtml() {
   ['adminPinInput', 'bghPinInput', 'mPin', 'delPin', 'scriptUrlInput', 'gateTokenInput'].forEach(id => { const el = clone.querySelector('#' + id); if (el) el.value = ''; });
   let src = '<!DOCTYPE html>\n' + clone.outerHTML;
   src = src.replace(/const DEFAULT_GOOGLE_SCRIPT_URL = ".*?";/, `const DEFAULT_GOOGLE_SCRIPT_URL = ${JSON.stringify(url)};`);
+  src = src.replace(/const AUTO_ACCESS_TOKEN = ".*?";/, 'const AUTO_ACCESS_TOKEN = "";');
   const blob = new Blob([src], { type: 'text/html;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'index.html'; a.click(); URL.revokeObjectURL(a.href);
   showToast('Đã tải file index.html gắn sẵn link Google Sheets!', 'ok');
