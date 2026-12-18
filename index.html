@@ -803,20 +803,20 @@
       <div>
         <label class="field-label">Chế độ nhập điểm</label>
         <div class="mode-switch">
-          <button id="modeSelfBtn" class="mode-btn" onclick="setMode('self')">👨‍🏫 Tự chấm (G)</button>
-          <button id="modeOrgBtn" class="mode-btn active org" onclick="setMode('org')">🛡️ TTCM / BGH (H)</button>
+          <button id="modeSelfBtn" class="mode-btn active" onclick="setMode('self')">👨‍🏫 Tự chấm</button>
+          <button id="modeOrgBtn" class="mode-btn" onclick="setMode('org')">🛡️ TTCM / BGH</button>
         </div>
       </div>
     </div>
 
-    <div id="orgPinRow" style="display: block; margin-top: 11px; padding: 10px 13px; border-radius: 11px; background: var(--purple-bg); border: 1px solid rgba(109, 40, 217, 0.3);">
+    <div id="orgPinRow" style="display: none; margin-top: 11px; padding: 10px 13px; border-radius: 11px; background: var(--purple-bg); border: 1px solid rgba(109, 40, 217, 0.3);">
       <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
         <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:220px;">
-          <strong style="font-size:0.84rem; color:var(--purple);">🛡️ Chế độ Tổ trưởng / BGH (Cột H):</strong>
+          <strong style="font-size:0.84rem; color:var(--purple);">🛡️ Chế độ Tổ trưởng / BGH:</strong>
           <span style="font-size:0.8rem; color:var(--text-muted);">Chấm thẩm định trực tiếp không cần nhập Mã PIN</span>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button class="btn btn-outline btn-sm" onclick="copySelfToOrg()">📋 Chấm Cột H bằng điểm tự chấm</button>
+          <button class="btn btn-outline btn-sm" onclick="copySelfToOrg()">📋 Chấm thẩm định bằng điểm tự chấm</button>
           <button class="btn btn-danger-outline btn-sm" onclick="openDeleteMemberModal()">🗑️ Xóa thành viên đang chọn</button>
         </div>
       </div>
@@ -830,8 +830,8 @@
     <div class="score-grid">
       <div class="score-box">
         <div class="lbl">Điểm A (Tiêu chí chung)</div>
-        <div class="val" id="sbScoreA">29.00 <span style="font-size:0.78rem;font-weight:600;color:var(--text-muted);">/ 30</span></div>
-        <div class="sub" id="sbCondA"><span style="color:var(--success);">✅ ĐẠT ĐK 1 (Cột H)</span></div>
+        <div class="val" id="sbScoreA">— <span style="font-size:0.78rem;font-weight:600;color:var(--text-muted);">/ 30</span></div>
+        <div class="sub" id="sbCondA">—</div>
       </div>
       <div class="score-box b-box">
         <div class="lbl">Điểm B (Nhiệm vụ KPI)</div>
@@ -1439,7 +1439,7 @@
         <ul class="guide-steps">
           <li>
             <span class="g-num">1</span>
-            <div><strong>Chọn Kỳ đánh giá, Tổ &amp; Họ tên (vào thẳng, không cần Mã PIN):</strong> Chọn đúng <strong>Quý I / II / III / IV</strong> → bấm chọn <strong>Tổ</strong> của mình → chọn <strong>Họ và tên</strong> (hoặc gõ tên vào ô <em>🔍 Tìm nhanh</em>). Giữ nguyên chế độ <strong>👨‍🏫 Tự chấm (G)</strong>.</div>
+            <div><strong>Chọn Kỳ đánh giá, Tổ &amp; Họ tên (vào thẳng, không cần Mã PIN):</strong> Chọn đúng <strong>Quý I / II / III / IV</strong> → bấm chọn <strong>Tổ</strong> của mình → chọn <strong>Họ và tên</strong> (hoặc gõ tên vào ô <em>🔍 Tìm nhanh</em>). Giữ nguyên chế độ <strong>👨‍🏫 Tự chấm</strong>.</div>
           </li>
           <li>
             <span class="g-num">2</span>
@@ -1471,11 +1471,11 @@
         <ul class="guide-steps">
           <li>
             <span class="g-num">1</span>
-            <div><strong>Bật chế độ thẩm định TTCM (không cần Mã PIN):</strong> Chọn đúng <strong>Quý</strong> và <strong>Tổ</strong> mình phụ trách → bấm chuyển sang chế độ <strong>🛡️ TTCM / BGH (H)</strong> ở khung chọn chế độ nhập điểm.</div>
+            <div><strong>Bật chế độ thẩm định TTCM (không cần Mã PIN):</strong> Chọn đúng <strong>Quý</strong> và <strong>Tổ</strong> mình phụ trách → bấm chuyển sang chế độ <strong>🛡️ TTCM / BGH</strong> ở khung chọn chế độ nhập điểm.</div>
           </li>
           <li>
             <span class="g-num">2</span>
-            <div><strong>Thẩm định Cột H (Phần A) &amp; Rà soát minh chứng (Phần B):</strong> Chọn từng thành viên trong Tổ → có thể bấm <em>📋 Chấm Cột H bằng điểm tự chấm</em> để điền nhanh rồi rà soát, điều chỉnh lại các tiêu chí chưa chính xác; kiểm tra chặt các mục chấm <code>100</code> và mục tiêu trọng tâm <code>(*)</code> ở Phần B → bấm <strong>💾 LƯU LÊN SHEETS</strong>.</div>
+            <div><strong>Thẩm định điểm Phần A &amp; Rà soát minh chứng Phần B:</strong> Chọn từng thành viên trong Tổ → có thể bấm <em>📋 Chấm thẩm định bằng điểm tự chấm</em> để điền nhanh rồi rà soát, điều chỉnh lại các tiêu chí chưa chính xác; kiểm tra chặt các mục chấm <code>100</code> và mục tiêu trọng tâm <code>(*)</code> ở Phần B → bấm <strong>💾 LƯU LÊN SHEETS</strong>.</div>
           </li>
           <li>
             <span class="g-num">3</span>
@@ -2195,7 +2195,7 @@ function renderScoreboard(t) {
   document.getElementById('sbScoreA').innerHTML = `${fmt2(m.scoreA)} <span style="font-size:0.78rem;font-weight:600;color:var(--text-muted);">/ 30</span>`;
   document.getElementById('sbCondA').innerHTML = m.scoreA === null
     ? `<span style="color:var(--text-muted);">Chưa chấm Phần A</span>`
-    : (m.condAOk ? `<span style="color:var(--success);">✅ ĐẠT ĐK 1 ${m.useOrg ? '(Cột H)' : '(Cột G)'}</span>` : `<span style="color:var(--danger);">❌ Chưa đạt ĐK 1 (A1: ${m.a1FullCount}/10)</span>`);
+    : (m.condAOk ? `<span style="color:var(--success);">✅ ĐẠT ĐK 1 ${m.useOrg ? '(TTCM/BGH duyệt)' : '(Tự chấm)'}</span>` : `<span style="color:var(--danger);">❌ Chưa đạt ĐK 1 (A1: ${m.a1FullCount}/10)</span>`);
   document.getElementById('sbScoreB').innerHTML = `${fmt2(m.scoreB)} <span style="font-size:0.78rem;font-weight:600;color:var(--text-muted);">/ ${m.totalWeight}</span>`;
   document.getElementById('sbAxes').textContent = `T1:${m.axes.T1} • T2:${m.axes.T2} • T3:${m.axes.T3} • T4:${m.axes.T4} • T5:${m.axes.T5} • T6:${m.axes.T6}`;
 
@@ -3018,7 +3018,7 @@ async function submitMemberForm() {
 
 function openDeleteMemberModal() {
   if (currentMode !== 'org') {
-    showToast('Tính năng Xóa thành viên chỉ dành cho TTCM hoặc BGH! Vui lòng chuyển sang chế độ 🛡️ TTCM / BGH (H).', 'err');
+    showToast('Tính năng Xóa thành viên chỉ dành cho TTCM hoặc BGH! Vui lòng chuyển sang chế độ 🛡️ TTCM / BGH.', 'err');
     return;
   }
   const org = getCurOrg();
@@ -3298,7 +3298,7 @@ function fillDefaultGoodA() {
 }
 function copySelfToOrg() {
   const t = getCurTeacher(); t.partA.forEach(x => { x.orgScore = x.selfScore; });
-  setDirty(true); renderScoreboard(t); renderPartA(t); showToast('Đã chép điểm tự chấm sang Cột H!', 'info');
+  setDirty(true); renderScoreboard(t); renderPartA(t); showToast('Đã chép điểm tự chấm sang điểm thẩm định TTCM / BGH!', 'info');
 }
 function fillAll90() {
   const t = getCurTeacher(); let filled = 0;
