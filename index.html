@@ -806,6 +806,7 @@
       <span id="connText">Chế độ xem thử Offline — Bấm "Kết nối" để đồng bộ Google Trang tính</span>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-gold btn-sm" id="adminBulkFillBtn" onclick="runBulkFillCompleted()" style="display:none;" title="Chấm điểm chuẩn Hoàn thành đầy đủ, đúng hạn (A=29đ, B=90/90/90=63đ -> 92đ) cho các thành viên chưa chấm ở các tổ">⚡ Chấm hoàn thành đủ các tổ</button>
       <button class="btn btn-outline btn-sm" id="syncBtn" onclick="syncAllFromSheet(true)" style="display:none;">🔄 Tải mới từ Sheet (Toàn trường)</button>
       <button class="btn btn-outline btn-sm" id="connSettingsBtn" onclick="openModal('settingsModal')">🔗 Cài đặt Sheet</button>
     </div>
@@ -1708,7 +1709,7 @@ function selectQuarter(newQ) {
   renderQuarterBar();
   renderAll();
   if (canViewAll() && document.getElementById('tab-schoolSummary').classList.contains('active')) renderSchoolDashboard();
-  if (isSessionBgh() && document.getElementById('tab-bghPanel').classList.contains('active')) renderBghPanel();
+  if (canViewBgh() && document.getElementById('tab-bghPanel').classList.contains('active')) renderBghPanel();
   if (getScriptUrl()) {
     syncRemoteConfig().then(() => { syncCurrentTeacher(false); fetchSchoolSummary(false); });
   }
@@ -1793,10 +1794,14 @@ function isSessionBgh() {
   return !!(sessionAuth && sessionAuth.role === 'BGH');
 }
 function isOwnerDong() {
-  return !!(sessionAuth && sessionAuth.isOwner);
+  return !!(sessionAuth && (sessionAuth.isAdmin || sessionAuth.isOwner));
+}
+function canViewBgh() {
+  return isSessionBgh() || isOwnerDong();
 }
 function canViewOrg(orgId) {
   if (!sessionAuth) return false;
+  if (orgId === 'BAN_GIAM_HIEU') return canViewBgh();
   return sessionAuth.viewScope === 'ALL' || sessionAuth.viewScope === orgId;
 }
 function getVisibleOrgs() {
@@ -1817,25 +1822,33 @@ function updateSettingsButtonsVisibility() {
 function applyScopeVisibility() {
   const viewAll = canViewAll();
   const isBgh = isSessionBgh();
+  const viewBgh = canViewBgh();
+  const isAdmin = isOwnerDong();
   const org = getCurOrg();
 
   // Topbar session pill & logout
   const pill = document.getElementById('sessionBadge');
   const logoutBtn = document.getElementById('logoutBtn');
   if (pill && sessionAuth) {
-    const ic = isBgh ? '👑' : (sessionAuth.isOwner ? '🛡️' : (sessionAuth.role === 'TTCM' ? '🏅' : '👤'));
-    const scopeTxt = viewAll ? 'Toàn trường' : (sessionAuth.orgName || (org ? org.short : ''));
-    pill.textContent = `${ic} ${sessionAuth.name}${viewAll ? ' • Toàn trường' : ''}`;
+    const ic = isBgh ? '👑' : (isAdmin ? '🛡️' : (sessionAuth.role === 'TTCM' ? '🏅' : '👤'));
+    const scopeTxt = viewAll ? 'Toàn trường (08 Đơn vị gồm BGH)' : (sessionAuth.orgName || (org ? org.short : ''));
+    pill.textContent = isAdmin
+      ? `🛡️ Admin Đặng Việt Đông • Toàn trường`
+      : `${ic} ${sessionAuth.name}${viewAll ? ' • Toàn trường' : ''}`;
     pill.title = `Phạm vi xem: ${scopeTxt}`;
     pill.className = 'session-pill show' + (viewAll ? ' all-scope' : '');
   }
   if (logoutBtn) logoutBtn.style.display = sessionAuth ? 'inline-flex' : 'none';
 
+  // Admin 1-click bulk completed fill button (chỉ Admin Đặng Việt Đông & BGH thấy)
+  const bulkBtn = document.getElementById('adminBulkFillBtn');
+  if (bulkBtn) bulkBtn.style.display = (viewBgh && getScriptUrl()) ? 'inline-flex' : 'none';
+
   // Desktop & mobile tabs
   const schoolTabs = document.querySelectorAll('[data-tab="schoolSummary"]');
   schoolTabs.forEach(el => { el.style.display = viewAll ? '' : 'none'; });
   const bghTabs = document.querySelectorAll('[data-tab="bghPanel"]');
-  bghTabs.forEach(el => { el.style.display = isBgh ? '' : 'none'; });
+  bghTabs.forEach(el => { el.style.display = viewBgh ? '' : 'none'; });
 
   const mGrid = document.querySelector('.mobile-nav-grid');
   if (mGrid) {
@@ -1845,7 +1858,7 @@ function applyScopeVisibility() {
 
   // Period lock BGH button
   const plBghBtn = document.getElementById('periodLockBghBtn');
-  if (plBghBtn) plBghBtn.style.display = isBgh ? 'inline-flex' : 'none';
+  if (plBghBtn) plBghBtn.style.display = viewBgh ? 'inline-flex' : 'none';
 
   // Quick search label & placeholder
   const qsLbl = document.getElementById('quickSearchLabel');
@@ -2355,7 +2368,10 @@ function populateTeacherSelect() {
 
 function selectOrg(orgIdx, tIdx = 0) {
   if (!ORGS[orgIdx] || !canViewOrg(ORGS[orgIdx].id)) {
-    showToast('🔒 Bạn chỉ có quyền xem dữ liệu KPI của đúng Tổ mình!', 'err');
+    const isBghTarget = ORGS[orgIdx] && ORGS[orgIdx].id === 'BAN_GIAM_HIEU';
+    showToast(isBghTarget
+      ? '🔒 Giáo viên không được xem đánh giá KPI của Ban Giám hiệu (chỉ BGH và Admin Đặng Việt Đông mới được xem)!'
+      : '🔒 Bạn chỉ có quyền xem dữ liệu KPI của đúng Tổ mình!', 'err');
     return;
   }
   if (isDirty && !confirm('Đang có thay đổi chưa lưu lên Google Sheets. Chuyển sang thành viên khác?')) return;
@@ -2406,11 +2422,11 @@ function setMode(mode) {
 
 function switchTab(tab) {
   if (tab === 'schoolSummary' && !canViewAll()) {
-    showToast('🔒 Tab Tổng hợp Toàn trường chỉ dành cho Ban Giám hiệu và quản trị viên Đặng Việt Đông!', 'err');
+    showToast('🔒 Tab Tổng hợp Toàn trường chỉ dành cho Ban Giám hiệu và Admin Đặng Việt Đông!', 'err');
     return;
   }
-  if (tab === 'bghPanel' && !isSessionBgh()) {
-    showToast('🔒 Cổng Phê duyệt & Khóa sổ chỉ dành riêng cho Ban Giám hiệu!', 'err');
+  if (tab === 'bghPanel' && !canViewBgh()) {
+    showToast('🔒 Giáo viên không được xem KPI & Phê duyệt Ban Giám hiệu (chỉ BGH và Admin Đặng Việt Đông mới được xem)!', 'err');
     return;
   }
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
@@ -3595,10 +3611,58 @@ async function syncRemoteConfig() {
         localStorage.setItem('kpi_nqa_bgh_approvals', JSON.stringify(bghApprovals));
       }
       renderOrgGrid(); populateTeacherSelect(); renderAll();
-      if (isSessionBgh() && document.getElementById('tab-bghPanel')?.classList.contains('active')) renderBghPanel();
+      if (canViewBgh() && document.getElementById('tab-bghPanel')?.classList.contains('active')) renderBghPanel();
     }
   } catch (_) {}
 }
+async function runBulkFillCompleted() {
+  if (!canViewBgh()) {
+    showToast('🔒 Chỉ Admin Đặng Việt Đông hoặc Ban Giám hiệu mới có quyền chạy chức năng này!', 'err');
+    return;
+  }
+  const url = getScriptUrl();
+  if (!url) { showToast('Chưa gắn link Google Sheets!', 'err'); return; }
+  const qm = getQM();
+  const ok = confirm(
+    `⚡ CHẤM ĐIỂM CHUẨN "HOÀN THÀNH ĐẦY ĐỦ, ĐÚNG HẠN" (${qm.short})\n\n` +
+    `• Phần A: 29,00 / 30đ (A1 đủ 10/10, A2 đủ 15/15, A3: 1 + 2 + 1)\n` +
+    `• Phần B: SL = 90, CL = 90, TĐ = 90 → 63,00 / 70đ\n` +
+    `• Tổng điểm: 92,00 / 100đ (Giữ nguyên các thành viên/ô đã chấm sẵn)\n\n` +
+    `Bấm OK để tự động ghi lên Google Trang tính cho tất cả các Tổ còn trống?`
+  );
+  if (!ok) return;
+
+  const btn = document.getElementById('adminBulkFillBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang chấm các tổ...'; }
+  try {
+    showToast(`⏳ Đang chấm điểm hoàn thành đầy đủ (${qm.short}) lên Google Trang tính...`, 'info');
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'bulkFillCompleted',
+        quarter: currentQuarter,
+        pin: getAccessToken(),
+        overwrite: false
+      })
+    });
+    const res = await resp.json();
+    if (!res.ok) {
+      const msg = String(res.error || 'Lỗi cập nhật');
+      if (msg.includes('Sheet thành viên không hợp lệ')) {
+        throw new Error('Vui lòng cập nhật mã Google_Apps_Script_Toan_Truong.gs mới nhất và chọn Triển khai → Phiên bản mới trước khi bấm nút này!');
+      }
+      throw new Error(msg);
+    }
+    showToast(res.message || '✅ Đã chấm hoàn thành đầy đủ tất cả các tổ!', 'ok');
+    await syncAllFromSheet(false);
+  } catch (err) {
+    showToast('Lỗi chấm mặc định: ' + err.message, 'err');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Chấm hoàn thành đủ các tổ'; }
+  }
+}
+
 async function syncAllFromSheet(notify = true) {
   const url = getScriptUrl();
   if (!url) {
@@ -3644,7 +3708,7 @@ async function syncAllFromSheet(notify = true) {
     populateTeacherSelect();
     renderAll();
     if (viewAll) renderSchoolDashboard();
-    if (isSessionBgh() && document.getElementById('tab-bghPanel')?.classList.contains('active')) renderBghPanel();
+    if (canViewBgh() && document.getElementById('tab-bghPanel')?.classList.contains('active')) renderBghPanel();
     if (document.getElementById('tab-printCenter')?.classList.contains('active')) renderPrintPreview();
 
     const totalMembers = getVisibleTeachersList().length;
