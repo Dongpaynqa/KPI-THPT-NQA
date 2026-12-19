@@ -2992,13 +2992,16 @@ function computeTeacherMetrics(t) {
 }
 
 // Local Overlay for offline edits
+function cleanAssignmentText(txt) {
+  return String(txt || '').replace(/\(Ô nền VÀNG.*?\)/g, '').replace(/^Phân công nhiệm vụ:\s*/i, '').trim();
+}
 function saveLocalOverlay() {
   const custom = [];
   ORGS.forEach(o => o.teachers.forEach(t => {
     if (t._isCustom) custom.push({
       masterSheet: t.masterSheet, orgId: o.id, orgName: o.name, stt: t.stt,
       name: t.name, role: t.role, group: t.group, code: t.code, rank: t.rank,
-      periods: t.periods, assignment: t.assignment, partB: t.partB
+      periods: t.periods, assignment: t.assignment, extraNotes: t.extraNotes || {}, partB: t.partB
     });
   }));
   localStorage.setItem('kpi_nqa_custom_overlay', JSON.stringify(custom));
@@ -3043,6 +3046,9 @@ function applyConfigItem(d) {
     if (d.rank !== undefined) t.rank = d.rank;
     if (d.periods !== undefined) t.periods = d.periods;
     if (d.assignment !== undefined) t.assignment = d.assignment;
+    if (d.extraNotes && typeof d.extraNotes === 'object') {
+      t.extraNotes = { ...(t.extraNotes || {}), ...d.extraNotes };
+    }
     if (Array.isArray(d.partB) && d.partB.length) {
       t.partB = d.partB.map((b, idx) => ({
         row: 33 + idx, axis: b.axis || 'T1', code: b.code || ('NV' + (idx + 1)), isKey: !!b.isKey,
@@ -3052,6 +3058,11 @@ function applyConfigItem(d) {
       }));
     }
     t._isCustom = true;
+    if (typeof loggedAccount !== 'undefined' && loggedAccount && loggedAccount.masterSheet === t.masterSheet && d.name && loggedAccount.name !== d.name) {
+      loggedAccount.name = d.name;
+      if (typeof saveAuthSession === 'function') saveAuthSession(loggedAccount);
+      if (typeof updateAuthUi === 'function') updateAuthUi();
+    }
   }
 }
 function loadLocalOverlay() {
@@ -3197,11 +3208,30 @@ function switchTab(tab) {
   if (tab === 'bghPanel') { renderBghPanel(); if (getScriptUrl() && !liveSchoolCache) fetchSchoolSummary(false); }
   if (tab === 'orgSummary') { renderOrgSummary(); if (getScriptUrl() && !liveSchoolCache) fetchSchoolSummary(false); }
   if (tab === 'schoolSummary') { renderSchoolDashboard(); if (getScriptUrl() && !liveSchoolCache) fetchSchoolSummary(false); }
-  if (tab === 'printCenter') { updatePrintLabels(); renderPrintPreview(); if (getScriptUrl() && !liveSchoolCache) fetchSchoolSummary(false); }
+  if (tab === 'printCenter') {
+    updatePrintLabels(); renderPrintPreview();
+    if (getScriptUrl() && getAccessToken()) {
+      syncRemoteConfig().then(() => {
+        if (!isDirty) return syncCurrentTeacher(false);
+      }).then(() => {
+        if (!liveSchoolCache && (canViewOrgSummary() || canViewAll())) return fetchSchoolSummary(false);
+      }).then(() => { renderPrintPreview(); }).catch(() => {});
+    }
+  }
 }
 
 function renderMeta(t) {
-  const cleanAssign = String(t.assignment || '').replace(/\(Ô nền VÀNG.*?\)/g, '').replace(/^Phân công nhiệm vụ:\s*/i, '').trim();
+  const cleanAssign = cleanAssignmentText(t.assignment);
+  const exEl = document.getElementById('extraNote');
+  if (exEl) {
+    const ownerKey = `${t.masterSheet}_${currentQuarter}`;
+    if (exEl.dataset.ownerKey !== ownerKey) {
+      exEl.dataset.ownerKey = ownerKey;
+      exEl.value = (t.extraNotes && t.extraNotes[currentQuarter]) ? t.extraNotes[currentQuarter] : '';
+    } else if (!isDirty && t.extraNotes && t.extraNotes[currentQuarter] !== undefined && exEl.value !== t.extraNotes[currentQuarter]) {
+      exEl.value = t.extraNotes[currentQuarter];
+    }
+  }
   document.getElementById('teacherMeta').innerHTML = `
     <div style="flex:1; min-width:240px;">
       <div class="meta-chips">
@@ -3587,6 +3617,10 @@ function buildDocContent(docType) {
             <td style="border:none; padding:2px 0;"><strong>Mã vị trí / Ngạch:</strong> ${escapeHtml(t.code || '—')}</td>
             <td style="border:none; padding:2px 0;"><strong>Nhóm đánh giá:</strong> ${escapeHtml(t.group)}</td>
           </tr>
+          <tr>
+            <td style="border:none; padding:2px 0;"><strong>Định mức / Số tiết:</strong> ${escapeHtml(t.periods || '—')}</td>
+            <td colspan="2" style="border:none; padding:2px 0;"><strong>Phân công nhiệm vụ:</strong> ${escapeHtml(cleanAssignmentText(t.assignment) || '—')}</td>
+          </tr>
         </table>
         ${buildPartATableHtml(t, m)}
         <div style="margin-top:8px; font-size:11pt;"><strong>Căn cứ cần ghi thêm / giải trình điểm chênh lệch (nếu có):</strong> ${escapeHtml(extraNote || '.................................................................................................................')}</div>
@@ -3638,6 +3672,10 @@ function buildDocContent(docType) {
             <td style="border:none; padding:2px 0;"><strong>Vị trí việc làm:</strong> ${escapeHtml(t.role)}</td>
             <td style="border:none; padding:2px 0;"><strong>Mã vị trí / Ngạch:</strong> ${escapeHtml(t.code || '—')}</td>
             <td style="border:none; padding:2px 0;"><strong>Kỳ đánh giá:</strong> ${escapeHtml(qFull)}</td>
+          </tr>
+          <tr>
+            <td style="border:none; padding:2px 0;"><strong>Định mức / Số tiết:</strong> ${escapeHtml(t.periods || '—')}</td>
+            <td colspan="2" style="border:none; padding:2px 0;"><strong>Phân công nhiệm vụ:</strong> ${escapeHtml(cleanAssignmentText(t.assignment) || '—')}</td>
           </tr>
         </table>
         ${buildPartBTableHtml(t, m)}
@@ -3733,6 +3771,10 @@ function buildDocContent(docType) {
             <td style="border:none; padding:2px 0;"><strong>Vị trí việc làm:</strong> ${escapeHtml(t.role)}</td>
             <td style="border:none; padding:2px 0;"><strong>Mã vị trí / Ngạch:</strong> ${escapeHtml(t.code || '—')}</td>
             <td style="border:none; padding:2px 0;"><strong>Nhóm đánh giá:</strong> ${escapeHtml(t.group)}</td>
+          </tr>
+          <tr>
+            <td style="border:none; padding:2px 0;"><strong>Định mức / Số tiết:</strong> ${escapeHtml(t.periods || '—')}</td>
+            <td colspan="2" style="border:none; padding:2px 0;"><strong>Phân công nhiệm vụ:</strong> ${escapeHtml(cleanAssignmentText(t.assignment) || '—')}</td>
           </tr>
         </table>
         <table class="doc-tbl" cellspacing="0" cellpadding="4" style="width:100%; border-collapse:collapse; border:1pt solid #000; color:#000;">
@@ -4242,7 +4284,7 @@ function buildSgdExcelWorkbook(docType) {
       <tr><td colspan="7" class="sub-bar">Phụ lục I NĐ 233/2026/NĐ-CP &amp; Phụ lục 2 Quy chế QĐ 533/QĐ-NQA • Kỳ đánh giá: ${escapeHtml(qFull)}</td></tr>
       <tr><td colspan="2" class="nb"><strong>Họ và tên:</strong> ${escapeHtml(t.name)}</td><td colspan="3" class="nb"><strong>Tổ:</strong> ${escapeHtml(t.orgName)}</td><td colspan="2" class="nb"><strong>Ngạch:</strong> ${escapeHtml(t.code || '—')}</td></tr>
       <tr><td colspan="4" class="nb"><strong>Vị trí việc làm:</strong> ${escapeHtml(t.role)}</td><td colspan="3" class="nb"><strong>Nhóm ĐG:</strong> ${escapeHtml(t.group)}</td></tr>
-      <tr><td colspan="7" class="nb"></td></tr>
+      <tr><td colspan="5" class="nb"><strong>Phân công nhiệm vụ:</strong> ${escapeHtml(cleanAssignmentText(t.assignment) || '—')}</td><td colspan="2" class="nb"><strong>Định mức:</strong> ${escapeHtml(t.periods || '—')}</td></tr>
       <tr><th class="th-sgd">Mã</th><th class="th-sgd">Nội dung tiêu chí chung</th><th class="th-sgd">Tối đa</th><th class="th-sgd">Tự chấm</th><th class="th-sgd">Tổ</th><th class="th-sgd">Hiệu trưởng</th><th class="th-sgd">Căn cứ / Minh chứng</th></tr>
       ${rowsHtml}
       <tr class="tot-row">
@@ -4301,7 +4343,7 @@ function buildSgdExcelWorkbook(docType) {
       <tr><td colspan="11" class="sub-bar">Công thức chuẩn QĐ 533/QĐ-NQA: KPI (%) = SL×20% + CL×65% + TĐ×15%; Điểm đạt = Điểm giao × KPI ÷ 100 • ${escapeHtml(qFull)}</td></tr>
       <tr><td colspan="4" class="nb"><strong>Họ và tên:</strong> ${escapeHtml(t.name)} &nbsp;|&nbsp; <strong>Tổ:</strong> ${escapeHtml(t.orgName)}</td><td colspan="4" class="nb"><strong>Vị trí:</strong> ${escapeHtml(t.role)}</td><td colspan="3" class="nb"><strong>Ngạch:</strong> ${escapeHtml(t.code || '—')}</td></tr>
       <tr><td colspan="11" class="nb"><strong>Tóm tắt 6 trục:</strong> T1=${fmtVN(m.axes.T1)} | T2=${fmtVN(m.axes.T2)} | T3=${fmtVN(m.axes.T3)} | T4=${fmtVN(m.axes.T4)} | T5=${fmtVN(m.axes.T5)} | T6=${fmtVN(m.axes.T6)} | <strong>Điểm A:</strong> ${fmtVN(m.scoreA)} | <strong>Tổng (A+B):</strong> ${fmtVN(m.total)}</td></tr>
-      <tr><td colspan="11" class="nb"></td></tr>
+      <tr><td colspan="8" class="nb"><strong>Phân công nhiệm vụ:</strong> ${escapeHtml(cleanAssignmentText(t.assignment) || '—')}</td><td colspan="3" class="nb"><strong>Định mức:</strong> ${escapeHtml(t.periods || '—')}</td></tr>
       <tr><th class="th-sgd">STT</th><th class="th-sgd">Trục / Mã / (*)</th><th class="th-sgd">Chỉ tiêu và mốc được giao</th><th class="th-sgd">Kết quả thực tế</th><th class="th-sgd">Điểm giao</th><th class="th-sgd">SL (%)</th><th class="th-sgd">CL (%)</th><th class="th-sgd">TĐ (%)</th><th class="th-sgd">KPI (%)</th><th class="th-sgd">Điểm đạt</th><th class="th-sgd">Minh chứng / căn cứ</th></tr>
       ${rowsHtml}
       <tr class="tot-row">
@@ -4601,6 +4643,7 @@ function buildSgdExcelWorkbook(docType) {
       { height: 20, cells: [{ s: 'sub', merge: 6, v: `Kỳ đánh giá: ${qFull} • Năm học 2026–2027` }] },
       { height: 20, cells: [{ s: 'nb', merge: 2, v: `Họ và tên: ${t.name}` }, { s: 'nb', merge: 1, v: `Tổ: ${t.orgName}` }, { s: 'nb', merge: 1, v: `Ngạch: ${t.code || '—'}` }] },
       { height: 20, cells: [{ s: 'nb', merge: 3, v: `Vị trí việc làm: ${t.role}` }, { s: 'nb', merge: 2, v: `Nhóm ĐG: ${t.group}` }] },
+      { height: 22, cells: [{ s: 'nb', merge: 4, v: `Phân công nhiệm vụ: ${cleanAssignmentText(t.assignment) || '—'}` }, { s: 'nb', merge: 1, v: `Định mức: ${t.periods || '—'}` }] },
       { height: 26, cells: [{ s: 'th', v: 'Mã' }, { s: 'th', v: 'Nội dung đánh giá' }, { s: 'th', v: 'Tối đa' }, { s: 'th', v: 'Tự chấm' }, { s: 'th', v: 'Tổ' }, { s: 'th', v: 'Hiệu trưởng' }, { s: 'th', v: 'Ghi chú / căn cứ' }] },
       { height: 22, cells: [{ s: 'ctr', v: 'A1' }, { s: 'td', v: OFFICIAL_A_TITLES.A1.title }, { s: 'num', v: 10 }, { s: 'num', v: gSelfSum('A1') }, { s: 'num', v: gOrgSum('A1') }, { s: 'num', v: null }, { s: 'td', v: 'Theo BM07' }] },
       { height: 22, cells: [{ s: 'ctr', v: 'A2' }, { s: 'td', v: OFFICIAL_A_TITLES.A2.title }, { s: 'num', v: 15 }, { s: 'num', v: gSelfSum('A2') }, { s: 'num', v: gOrgSum('A2') }, { s: 'num', v: null }, { s: 'td', v: 'Theo BM07' }] },
@@ -4627,7 +4670,7 @@ function buildSgdExcelWorkbook(docType) {
   // TAB 2: BM07_TieuChiChung_A
   const bm07Rows = [];
   const bm07GrpRowIndices = [];
-  let rIdx07 = 7; // 1-based row after 6 header rows
+  let rIdx07 = 8; // 1-based row after 7 header rows
   ['A1', 'A2', 'A3'].forEach(g => {
     const items = t.partA.filter(x => x.group === g);
     const nIt = items.length;
@@ -4669,6 +4712,7 @@ function buildSgdExcelWorkbook(docType) {
       { height: 20, cells: [{ s: 'sub', merge: 6, v: `Kỳ đánh giá: ${qFull} • Năm học 2026–2027` }] },
       { height: 20, cells: [{ s: 'nb', merge: 2, v: `Họ và tên: ${t.name}` }, { s: 'nb', merge: 1, v: `Tổ: ${t.orgName}` }, { s: 'nb', merge: 1, v: `Ngạch: ${t.code || '—'}` }] },
       { height: 20, cells: [{ s: 'nb', merge: 3, v: `Vị trí việc làm: ${t.role}` }, { s: 'nb', merge: 2, v: `Nhóm ĐG: ${t.group}` }] },
+      { height: 22, cells: [{ s: 'nb', merge: 4, v: `Phân công nhiệm vụ: ${cleanAssignmentText(t.assignment) || '—'}` }, { s: 'nb', merge: 1, v: `Định mức: ${t.periods || '—'}` }] },
       { height: 26, cells: [{ s: 'th', v: 'Mã' }, { s: 'th', v: 'Nội dung tiêu chí chung' }, { s: 'th', v: 'Tối đa' }, { s: 'th', v: 'Tự chấm' }, { s: 'th', v: 'Tổ' }, { s: 'th', v: 'Hiệu trưởng' }, { s: 'th', v: 'Căn cứ / Minh chứng' }] },
       ...bm07Rows,
       { height: 24, cells: [
@@ -4724,6 +4768,7 @@ function buildSgdExcelWorkbook(docType) {
       { height: 20, cells: [{ s: 'sub', merge: 10, v: `KPI (%) = SL×20% + CL×65% + TĐ×15%; Điểm đạt = Điểm giao × KPI ÷ 100 • ${qFull}` }] },
       { height: 20, cells: [{ s: 'nb', merge: 3, v: `Họ và tên: ${t.name} | Tổ: ${t.orgName}` }, { s: 'nb', merge: 3, v: `Vị trí: ${t.role}` }, { s: 'nb', merge: 2, v: `Ngạch: ${t.code || '—'}` }] },
       { height: 20, cells: [{ s: 'nb', merge: 10, v: `6 trục: T1=${fmtVN(m.axes.T1)} | T2=${fmtVN(m.axes.T2)} | T3=${fmtVN(m.axes.T3)} | T4=${fmtVN(m.axes.T4)} | T5=${fmtVN(m.axes.T5)} | T6=${fmtVN(m.axes.T6)} | Điểm A=${fmtVN(m.scoreA)} | Tổng=${fmtVN(m.total)}` }] },
+      { height: 22, cells: [{ s: 'nb', merge: 7, v: `Phân công nhiệm vụ: ${cleanAssignmentText(t.assignment) || '—'}` }, { s: 'nb', merge: 2, v: `Định mức: ${t.periods || '—'}` }] },
       { height: 28, cells: [
         { s: 'th', v: 'STT' }, { s: 'th', v: 'Trục / Mã / (*)' }, { s: 'th', v: 'Chỉ tiêu & mốc được giao' }, { s: 'th', v: 'Kết quả thực tế' },
         { s: 'th', v: 'Điểm giao' }, { s: 'th', v: 'SL (%)' }, { s: 'th', v: 'CL (%)' }, { s: 'th', v: 'TĐ (%)' },
@@ -4764,10 +4809,40 @@ function exportCurrentPreview(format) {
   exportDoc(document.getElementById('previewDocSelect').value, format);
 }
 
-function exportDoc(docType, format) {
+async function syncFreshDataBeforeExport(docType) {
+  const url = getScriptUrl();
+  const tok = getAccessToken();
+  if (!url || !tok) return;
+  const isOrgOrSchoolDoc = ['bm04a_org', 'school_7orgs', 'school_all', 'bm04_year'].includes(docType);
+  const runSync = async () => {
+    try {
+      await syncRemoteConfig();
+      if (isOrgOrSchoolDoc) {
+        await fetchSchoolSummary(false);
+      } else if (!isDirty) {
+        await syncCurrentTeacher(false);
+      }
+    } catch (_) {}
+  };
+  // Giới hạn tối đa 6 giây để không bao giờ bị treo nếu mạng yếu/ngoại tuyến
+  await Promise.race([runSync(), new Promise(resolve => setTimeout(resolve, 6000))]);
+}
+
+async function exportDoc(docType, format) {
   if ((!canViewAll() && ['school_7orgs', 'school_all', 'bm04_year'].includes(docType)) || (!canViewOrgSummary() && docType === 'bm04a_org')) {
     showToast('🔒 Báo cáo Toàn trường chỉ dành cho Ban Giám hiệu!', 'err');
     return;
+  }
+  // Với PDF: mở cửa sổ NGAY đồng bộ trước khi await để trình duyệt không chặn Pop-up!
+  let pdfWin = null;
+  if (format === 'pdf') {
+    pdfWin = window.open('', '_blank', 'width=1020,height=760');
+    if (!pdfWin) { showToast('Trình duyệt đang chặn cửa sổ bật lên (Pop-up). Hãy cho phép Pop-up để in PDF!', 'err'); return; }
+    pdfWin.document.write('<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Đang đồng bộ hồ sơ KPI...</title></head><body style="font-family:Times New Roman,serif;padding:40px;text-align:center;"><h3>⏳ Đang đồng bộ dữ liệu mới nhất từ Google Trang tính...</h3><p>Vui lòng chờ trong giây lát để hoàn tất bản in PDF.</p></body></html>');
+  }
+  if (getScriptUrl() && getAccessToken()) {
+    showToast('⏳ Đang đồng bộ thông tin & điểm mới nhất từ Google Trang tính trước khi xuất...', 'info');
+    await syncFreshDataBeforeExport(docType);
   }
   document.getElementById('previewDocSelect').value = docType;
   renderPrintPreview();
@@ -4814,8 +4889,9 @@ function exportDoc(docType, format) {
   }
 
   if (format === 'pdf') {
-    const win = window.open('', '_blank', 'width=1020,height=760');
+    const win = pdfWin || window.open('', '_blank', 'width=1020,height=760');
     if (!win) { showToast('Trình duyệt đang chặn cửa sổ bật lên (Pop-up). Hãy cho phép Pop-up để in PDF!', 'err'); return; }
+    win.document.open();
     win.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title>
 <style>
   @page { size: A4 ${doc.landscape ? 'landscape' : 'portrait'}; margin: ${doc.landscape ? '10mm 13mm 10mm 15mm' : '13mm 14mm 13mm 20mm'}; }
@@ -4975,15 +5051,23 @@ async function submitMemberForm() {
     if (url) {
       const resp = await fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'saveMember', bghKey: getAccessToken(), pin: getAccessToken(), masterSheet: newMasterSheet, orgId: org.id, stt: targetTeacher.stt, name, role, group, code, periods, assignment, partB: partBToSend })
+        body: JSON.stringify({ action: 'saveMember', token: getAccessToken(), bghKey: getAccessToken(), pin: getAccessToken(), masterSheet: newMasterSheet, orgId: org.id, stt: targetTeacher.stt, name, role, group, code, periods, assignment, partB: partBToSend })
       });
       const res = await resp.json();
       if (!res.ok) throw new Error(res.error || 'Lỗi lưu trên Google Trang tính');
     }
     if (memberModalMode === 'add') { org.teachers.push(targetTeacher); curOrgIdx = orgIdx; curTIdx = org.teachers.length - 1; }
     else { Object.assign(targetTeacher, { name, role, group, code, periods, assignment, _isCustom: true }); }
-    liveSchoolCache = null; saveLocalOverlay(); closeModal('memberModal');
-    renderOrgGrid(); populateTeacherSelect(); renderAll();
+    if (typeof loggedAccount !== 'undefined' && loggedAccount && loggedAccount.masterSheet === targetTeacher.masterSheet && loggedAccount.name !== name) {
+      loggedAccount.name = name;
+      if (typeof saveAuthSession === 'function') saveAuthSession(loggedAccount);
+      if (typeof updateAuthUi === 'function') updateAuthUi();
+    }
+    liveSchoolCache = null;
+    saveLocalOverlay();
+    snapshotTeacherToStore(currentQuarter, targetTeacher);
+    closeModal('memberModal');
+    renderOrgGrid(); populateTeacherSelect(); renderAll(); renderPrintPreview();
     showToast(`✅ Đã ${memberModalMode === 'add' ? 'thêm mới' : 'cập nhật'} ${name} (${newMasterSheet})!`, 'ok');
   } catch (err) {
     showToast('Lỗi lưu thành viên: ' + err.message, 'err');
@@ -5132,14 +5216,27 @@ function deleteTask(idx) {
 // =========================================================================
 // SUMMARIES & DASHBOARD
 // =========================================================================
+function stripEmbeddedCodeFromRole(roleStr, codeStr) {
+  const r = String(roleStr || '').trim();
+  const c = String(codeStr || '').trim();
+  if (!c) return r;
+  const suffix = ` (${c})`;
+  return r.endsWith(suffix) ? r.slice(0, -suffix.length).trim() : r;
+}
+
 function getTeacherSummaryRow(entry, globalStt) {
   const t = entry.t;
+  const grpLocal = t.group.includes('Nhóm 1') ? 'Nhóm 1' : 'Nhóm 2';
   const remote = liveSchoolCache ? liveSchoolCache[t.masterSheet] : null;
   if (remote) {
+    const resolvedName = t._isCustom ? t.name : (remote.name || t.name);
+    const resolvedRole = t._isCustom ? t.role : stripEmbeddedCodeFromRole(remote.role || t.role, t.code);
+    const resolvedGroup = t._isCustom ? grpLocal : (remote.group || grpLocal);
     return {
       globalStt, stt: entry.tIdx + 1, orgIdx: entry.orgIdx, tIdx: entry.tIdx,
-      orgName: t.orgName, orgShort: t.orgShort, name: remote.name || t.name, role: remote.role || t.role,
-      group: remote.group || (t.group.includes('Nhóm 1') ? 'Nhóm 1' : 'Nhóm 2'),
+      orgName: t.orgName, orgShort: t.orgShort, name: resolvedName, role: resolvedRole,
+      code: t.code || '', rank: t.rank || '', periods: t.periods || '', assignment: t.assignment || '',
+      group: resolvedGroup,
       scoreA: remote.scoreA, scoreB: remote.scoreB, total: remote.total,
       exceedRate: remote.exceedRate, htxsEligible: remote.htxsEligible, rating: remote.rating, masterSheet: t.masterSheet
     };
@@ -5148,7 +5245,8 @@ function getTeacherSummaryRow(entry, globalStt) {
   return {
     globalStt, stt: entry.tIdx + 1, orgIdx: entry.orgIdx, tIdx: entry.tIdx,
     orgName: t.orgName, orgShort: t.orgShort, name: t.name, role: t.role,
-    group: t.group.includes('Nhóm 1') ? 'Nhóm 1' : 'Nhóm 2',
+    code: t.code || '', rank: t.rank || '', periods: t.periods || '', assignment: t.assignment || '',
+    group: grpLocal,
     scoreA: m.scoreA, scoreB: m.scoreB, total: m.total, exceedRate: m.exceedRate,
     htxsEligible: m.total !== null ? (m.htxsOk ? 'Đủ ĐK HTXS' : 'Chưa đủ') : '', rating: m.rating, masterSheet: t.masterSheet
   };
@@ -5588,6 +5686,32 @@ async function syncCurrentTeacher(notify = false) {
     const resp = await fetch(`${url}?action=getTeacher&quarter=${encodeURIComponent(currentQuarter)}&sheet=${encodeURIComponent(t.masterSheet)}&token=${encodeURIComponent(tok)}`);
     const data = await resp.json();
     if (!data.ok) throw new Error(data.error || 'Không đọc được sheet');
+    if (data.profile && typeof data.profile === 'object') {
+      const p = data.profile;
+      let profileChanged = false;
+      if (p.name && p.name !== t.name) { t.name = p.name; profileChanged = true; }
+      if (p.role !== undefined && p.role !== '' && p.role !== t.role) { t.role = p.role; profileChanged = true; }
+      if (p.group && p.group !== t.group) { t.group = p.group; profileChanged = true; }
+      if (p.code !== undefined && p.code !== t.code) { t.code = p.code; profileChanged = true; }
+      if (p.rank !== undefined && p.rank !== t.rank) { t.rank = p.rank; profileChanged = true; }
+      if (p.periods !== undefined && p.periods !== t.periods) { t.periods = p.periods; profileChanged = true; }
+      if (p.assignment !== undefined && p.assignment !== '' && p.assignment !== t.assignment) { t.assignment = p.assignment; profileChanged = true; }
+      if (p.extraNote !== undefined) {
+        t.extraNotes = { ...(t.extraNotes || {}), [currentQuarter]: p.extraNote };
+        const exEl = document.getElementById('extraNote');
+        if (exEl && !isDirty) exEl.value = p.extraNote;
+      }
+      if (profileChanged) {
+        t._isCustom = true;
+        saveLocalOverlay();
+        populateTeacherSelect();
+        if (typeof loggedAccount !== 'undefined' && loggedAccount && loggedAccount.masterSheet === t.masterSheet && loggedAccount.name !== t.name) {
+          loggedAccount.name = t.name;
+          if (typeof saveAuthSession === 'function') saveAuthSession(loggedAccount);
+          if (typeof updateAuthUi === 'function') updateAuthUi();
+        }
+      }
+    }
     if (data.hasData === false && currentQuarter !== 'Q1') {
       t.partA.forEach(item => { item.selfScore = null; item.orgScore = null; item.note = ''; });
       t.partB.forEach(item => { item.sl = null; item.cl = null; item.td = null; });
@@ -5599,7 +5723,7 @@ async function syncCurrentTeacher(notify = false) {
       }
     }
     snapshotTeacherToStore(currentQuarter, t);
-    setDirty(false); renderAll();
+    setDirty(false); renderAll(); renderPrintPreview();
     updateConnBanner(`Đã đồng bộ ${t.name} (${t.masterSheet}) lúc ${data.syncedAt}`);
     if (notify) showToast(`Đã tải dữ liệu mới nhất của ${t.name}!`, 'ok');
   } catch (err) { if (notify) showToast('Lỗi tải từ Google Sheets: ' + err.message, 'err'); }
@@ -5646,9 +5770,15 @@ async function saveToGoogleSheets() {
     const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
     const res = await resp.json();
     if (!res.ok) throw new Error(res.error || 'Google Sheets từ chối lưu');
+    t.extraNotes = { ...(t.extraNotes || {}), [currentQuarter]: payload.extraNote };
+    snapshotTeacherToStore(currentQuarter, t);
+    if (structureDirty) saveLocalOverlay();
     setDirty(false); liveSchoolCache = null;
+    if (canViewOrgSummary()) renderOrgSummary();
+    if (canViewAll()) renderSchoolDashboard();
+    renderPrintPreview();
     const s = res.summary || {};
-    const msg = `✅ Đã lưu ${t.name} (${t.masterSheet}) lúc ${res.savedAt}! (A: ${s.scoreA} | B: ${s.scoreB} | Tổng: ${s.total})`;
+    const msg = `✅ Đã lưu ${t.name} (${t.masterSheet}) lúc ${res.savedAt}! (A: ${s.scoreA} | B: ${s.scoreB} | Tổng: ${s.total}) — Đã đồng bộ in Word/Excel/PDF!`;
     document.getElementById('lastSaveInfo').innerHTML = `<strong style="color:var(--success);">${msg}</strong>`;
     updateConnBanner(`Đã lưu ${t.name} (${t.orgShort}) lúc ${res.savedAt}`);
     showToast(msg, 'ok');
