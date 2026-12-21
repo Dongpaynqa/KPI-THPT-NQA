@@ -1623,7 +1623,7 @@
   <section id="tab-partA" class="tab-panel active">
     <div class="card" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:13px 15px;">
       <div style="font-size:0.84rem; color:var(--text-muted);">
-        💡 Điều kiện 1 để đạt HTXS: <strong>A ≥ 27,00</strong>, đạt tối đa 10/10 mục A1 và không có mục A2/A3 nào = 0.
+        💡 Điều kiện 1 để đạt HTXS: <strong>A ≥ 27,00</strong>, đạt tối đa 10/10 mục A1 và không có mục A2/A3 nào = 0. <strong>Mọi GV đều có thể bấm ✏️ Sửa dòng</strong> trên từng tiêu chí A1–A3 và bấm <strong>💾 LƯU LÊN SHEETS</strong> để cập nhật ngay lên Word / Excel / PDF.
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <button class="btn btn-outline btn-sm" onclick="fillMaxA1()">⚡ Chấm đạt 10/10 mục A1</button>
@@ -1640,12 +1640,12 @@
         💡 <strong>90 = Đạt yêu cầu</strong> • <strong>100 = Vượt yêu cầu</strong> (cần minh chứng). Nhấn <strong>🧮</strong> để tính nhanh <code>90 × a / b</code>.
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button class="btn btn-purple btn-sm" id="toggleEditTasksBtn" onclick="toggleEditTasksMode()" style="display: inline-flex;">✓ Đóng chế độ sửa mục</button>
+        <button class="btn btn-purple btn-sm" id="toggleEditTasksBtn" onclick="toggleEditTasksMode()" style="display: inline-flex;">🛠️ Thêm / Sửa mục nhiệm vụ</button>
         <button class="btn btn-outline btn-sm" id="copyPrevQBtn" style="display: none;" onclick="copyFromPrevQuarter()">📋 Lấy điểm tham khảo từ Quý trước</button>
         <button class="btn btn-outline btn-sm" onclick="fillAll90()">⚡ Điền nhanh 90 ô trống</button>
       </div>
     </div>
-    <div id="taskEditBanner" class="edit-bar-banner" style="display: flex;">
+    <div id="taskEditBanner" class="edit-bar-banner" style="display: none;">
       <div>
         <strong style="color:var(--purple);">🛠️ Đang bật chế độ chỉnh sửa danh mục nhiệm vụ Phần B</strong> —
         <span id="weightSumBadge" class="badge badge-ok">Tổng điểm giao: 70 / 70đ ✅</span>
@@ -2167,6 +2167,45 @@
   </div>
 </div>
 
+<!-- Modal: Sửa 1 dòng tiêu chí Phần A (Nhóm A1, A2, A3) — Dành cho mọi GV/NV -->
+<div class="modal-backdrop" id="partAModal" onclick="if(event.target===this) closeModal('partAModal')">
+  <div class="modal" style="max-width:600px;">
+    <div class="modal-head">
+      <h2 id="partAModalTitle">✏️ Sửa dòng tiêu chí Phần A</h2>
+      <button class="close-btn" onclick="closeModal('partAModal')">✕</button>
+    </div>
+    <div class="form-2col">
+      <div>
+        <label class="field-label" for="paGroup">Thuộc Nhóm tiêu chí</label>
+        <input type="text" id="paGroup" readonly style="background:var(--bg-soft); font-weight:700;">
+      </div>
+      <div>
+        <label class="field-label" for="paCode">Mã tiêu chí</label>
+        <input type="text" id="paCode" placeholder="VD: A1.a, A2.b, A3.a">
+      </div>
+    </div>
+    <div>
+      <label class="field-label" for="paContent">Nội dung tiêu chí chung (*)</label>
+      <textarea id="paContent" rows="3" placeholder="Nhập nội dung tiêu chí..."></textarea>
+    </div>
+    <div>
+      <label class="field-label" for="paGuide">Hướng dẫn thang điểm</label>
+      <input type="text" id="paGuide" placeholder="VD: Tốt: 1,5 | Khá: 1,0 | Đạt: 0,5 | Không đạt: 0">
+    </div>
+    <div>
+      <label class="field-label" for="paNote">Căn cứ / Minh chứng (in trực tiếp ra Word, Excel, PDF)</label>
+      <input type="text" id="paNote" placeholder="Nhập căn cứ, minh chứng cụ thể...">
+    </div>
+    <div style="margin-top:8px; font-size:0.8rem; color:var(--text-muted);">
+      💡 Điểm tối đa của dòng tiêu chí được giữ nguyên để đảm bảo tổng Phần A = 30,00đ chuẩn QĐ 533/QĐ-NQA. Sau khi bấm Lưu dòng, hãy bấm <strong>💾 LƯU LÊN SHEETS</strong> để đồng bộ lên Google Trang tính và mọi file in Word / Excel / PDF.
+    </div>
+    <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn btn-outline" onclick="closeModal('partAModal')">Hủy</button>
+      <button class="btn btn-primary" onclick="submitPartAForm()">💾 Lưu dòng tiêu chí A</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: Hướng dẫn quy trình riêng cho GV/NV và TTCM/BGH -->
 <div class="modal-backdrop" id="guideModal" onclick="if(event.target===this) closeModal('guideModal')">
   <div class="modal" style="max-width:780px;">
@@ -2647,18 +2686,15 @@ function applyScopeVisibility() {
       const op = document.getElementById('orgPinRow');
       if (op) op.style.display = 'none';
     }
-    if (editTasksMode) {
-      editTasksMode = false;
-      const tb = document.getElementById('taskEditBanner');
-      if (tb) tb.style.display = 'none';
-    }
   }
   const modeOrgBtn = document.getElementById('modeOrgBtn');
   if (modeOrgBtn) modeOrgBtn.style.display = isMgr ? '' : 'none';
-  ['topAddMemberBtn', 'inlineAddMemberBtn', 'toggleEditTasksBtn'].forEach(id => {
+  ['topAddMemberBtn', 'inlineAddMemberBtn'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isMgr ? 'inline-flex' : 'none';
   });
+  const toggleEditBtnEl = document.getElementById('toggleEditTasksBtn');
+  if (toggleEditBtnEl) toggleEditBtnEl.style.display = 'inline-flex';
   const orgPinRowEl = document.getElementById('orgPinRow');
   if (orgPinRowEl) orgPinRowEl.style.display = (isMgr && currentMode === 'org') ? 'block' : 'none';
   const batchOrgBtn = document.getElementById('batchOrgApproveBtn');
@@ -2904,13 +2940,16 @@ function updateConnBanner(extraMsg) {
     syncBtn.style.display = 'none';
   }
 }
-function setDirty(flag, structFlag = false) {
+let partADirty = false;
+let editingPartAIdx = -1;
+function setDirty(flag, structFlag = false, partAFlag = false) {
   isDirty = flag;
   if (structFlag) structureDirty = true;
-  if (!flag) structureDirty = false;
+  if (partAFlag) partADirty = true;
+  if (!flag) { structureDirty = false; partADirty = false; }
   const badge = document.getElementById('dirtyBadge');
   badge.style.display = flag ? 'inline-block' : 'none';
-  badge.textContent = structureDirty ? '⚠️ Có thay đổi mục nhiệm vụ & điểm chưa lưu' : '⚠️ Có thay đổi chưa lưu';
+  badge.textContent = (structureDirty || partADirty) ? '⚠️ Có thay đổi nội dung mục A/B & điểm chưa lưu' : '⚠️ Có thay đổi chưa lưu';
 }
 
 function getPillsForCrit(crit) {
@@ -2998,11 +3037,15 @@ function cleanAssignmentText(txt) {
 function saveLocalOverlay() {
   const custom = [];
   ORGS.forEach(o => o.teachers.forEach(t => {
-    if (t._isCustom) custom.push({
-      masterSheet: t.masterSheet, orgId: o.id, orgName: o.name, stt: t.stt,
-      name: t.name, role: t.role, group: t.group, code: t.code, rank: t.rank,
-      periods: t.periods, assignment: t.assignment, extraNotes: t.extraNotes || {}, partB: t.partB
-    });
+    if (t._isCustom) {
+      const partAMeta = {};
+      (t.partA || []).forEach(x => { partAMeta[String(x.row)] = { code: x.code, content: x.content, guide: x.guide }; });
+      custom.push({
+        masterSheet: t.masterSheet, orgId: o.id, orgName: o.name, stt: t.stt,
+        name: t.name, role: t.role, group: t.group, code: t.code, rank: t.rank,
+        periods: t.periods, assignment: t.assignment, extraNotes: t.extraNotes || {}, partAMeta, partB: t.partB
+      });
+    }
   }));
   localStorage.setItem('kpi_nqa_custom_overlay', JSON.stringify(custom));
 }
@@ -3048,6 +3091,16 @@ function applyConfigItem(d) {
     if (d.assignment !== undefined) t.assignment = d.assignment;
     if (d.extraNotes && typeof d.extraNotes === 'object') {
       t.extraNotes = { ...(t.extraNotes || {}), ...d.extraNotes };
+    }
+    if (d.partAMeta && typeof d.partAMeta === 'object' && Array.isArray(t.partA)) {
+      t.partA.forEach(item => {
+        const pm = d.partAMeta[String(item.row)];
+        if (pm) {
+          if (pm.code) item.code = pm.code;
+          if (pm.content) item.content = pm.content;
+          if (pm.guide !== undefined) item.guide = pm.guide;
+        }
+      });
     }
     if (Array.isArray(d.partB) && d.partB.length) {
       t.partB = d.partB.map((b, idx) => ({
@@ -3305,7 +3358,10 @@ function renderPartA(t) {
         <div class="crit-card">
           <div class="crit-top">
             <div class="crit-info">
-              <div><span class="crit-code">${item.code}</span><span class="crit-title">${escapeHtml(item.content)}</span></div>
+              <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
+                <div><span class="crit-code">${escapeHtml(item.code)}</span><span class="crit-title">${escapeHtml(item.content)}</span></div>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.75rem; flex-shrink:0;" title="Sửa nội dung dòng tiêu chí nhóm ${item.group}" onclick="openPartAModal(${idx})">✏️ Sửa dòng</button>
+              </div>
               <div class="crit-guide">Thang điểm: ${escapeHtml(item.guide)} ${selfRefHtml}</div>
             </div>
             <div class="crit-controls">
@@ -3349,7 +3405,7 @@ function renderPartB(t) {
 
       const editBtns = editTasksMode
         ? `<div style="display:flex; gap:5px;"><button type="button" class="btn btn-outline btn-sm" onclick="openTaskModal(${i})">✏️ Sửa</button><button type="button" class="btn btn-danger-outline btn-sm" onclick="deleteTask(${i})">🗑️ Xóa</button></div>`
-        : `<span style="font-size:0.75rem; color:var(--text-muted);">Dòng ${33 + i} • ${escapeHtml(t.masterSheet)}</span>`;
+        : `<div style="display:flex; align-items:center; gap:6px;"><span style="font-size:0.75rem; color:var(--text-muted);">Dòng ${33 + i} • ${escapeHtml(t.masterSheet)}</span><button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.75rem;" title="Sửa nội dung, điểm giao, minh chứng dòng này (${it.axis})" onclick="openTaskModal(${i})">✏️ Sửa dòng</button></div>`;
 
       html += `
         <div class="${cardCls}">
@@ -5160,11 +5216,44 @@ async function confirmDeleteMember() {
   }
 }
 
+function openPartAModal(idx) {
+  const t = getCurTeacher();
+  if (!t || !t.partA[idx]) return;
+  editingPartAIdx = idx;
+  const it = t.partA[idx];
+  document.getElementById('partAModalTitle').textContent = `✏️ Sửa dòng ${it.code} (${it.group}) — ${t.name}`;
+  document.getElementById('paGroup').value = `${PART_A_GROUPS[it.group] || it.group} (Tối đa: ${it.max}đ)`;
+  document.getElementById('paCode').value = it.code || '';
+  document.getElementById('paContent').value = it.content || '';
+  document.getElementById('paGuide').value = it.guide || '';
+  document.getElementById('paNote').value = it.note || '';
+  openModal('partAModal');
+}
+
+function submitPartAForm() {
+  const t = getCurTeacher();
+  if (!t || editingPartAIdx < 0 || !t.partA[editingPartAIdx]) return;
+  const code = document.getElementById('paCode').value.trim();
+  const content = document.getElementById('paContent').value.trim();
+  const guide = document.getElementById('paGuide').value.trim();
+  const note = document.getElementById('paNote').value.trim();
+  if (!content) { showToast('Vui lòng nhập Nội dung tiêu chí!', 'err'); return; }
+  const it = t.partA[editingPartAIdx];
+  if (code) it.code = code;
+  it.content = content;
+  it.guide = guide;
+  it.note = note;
+  t._isCustom = true;
+  saveLocalOverlay();
+  snapshotTeacherToStore(currentQuarter, t);
+  setDirty(true, false, true);
+  closeModal('partAModal');
+  renderPartA(t);
+  renderPrintPreview();
+  showToast('✅ Đã sửa dòng tiêu chí Phần A! Bấm "💾 LƯU LÊN SHEETS" để lưu & đồng bộ ngay trên Word / Excel / PDF.', 'ok');
+}
+
 function toggleEditTasksMode() {
-  if (!hasManagerControls()) {
-    showToast('🔒 Tính năng Thêm / Sửa mục nhiệm vụ B chỉ dành cho TTCM, TPCM hoặc BGH!', 'err');
-    return;
-  }
   editTasksMode = !editTasksMode;
   document.getElementById('taskEditBanner').style.display = editTasksMode ? 'flex' : 'none';
   document.getElementById('toggleEditTasksBtn').textContent = editTasksMode ? '✓ Đóng chế độ sửa mục' : '🛠️ Thêm / Sửa mục nhiệm vụ';
@@ -5201,16 +5290,17 @@ function submitTaskForm() {
   const order = { T1: 1, T2: 2, T3: 3, T4: 4, T5: 5, T6: 6 };
   t.partB.sort((a, b) => (order[a.axis] || 9) - (order[b.axis] || 9));
   t.partB.forEach((b, i) => { b.row = 33 + i; });
-  t._isCustom = true; saveLocalOverlay(); setDirty(true, true); closeModal('taskModal');
-  renderScoreboard(t); renderPartB(t);
-  showToast('Đã cập nhật mục nhiệm vụ! Bấm "💾 LƯU LÊN SHEETS" để đồng bộ lên Google Trang tính.', 'info');
+  t._isCustom = true; saveLocalOverlay(); snapshotTeacherToStore(currentQuarter, t); setDirty(true, true); closeModal('taskModal');
+  renderScoreboard(t); renderPartB(t); renderPrintPreview();
+  showToast('✅ Đã cập nhật mục nhiệm vụ Phần B! Bấm "💾 LƯU LÊN SHEETS" để lưu & đồng bộ ngay trên Word / Excel / PDF.', 'ok');
 }
 function deleteTask(idx) {
   const t = getCurTeacher();
   if (t.partB.length <= 1) { showToast('Phải giữ ít nhất 1 mục nhiệm vụ!', 'err'); return; }
   if (!confirm(`Xóa mục "${t.partB[idx].code}" khỏi phiếu của ${t.name}?`)) return;
   t.partB.splice(idx, 1); t.partB.forEach((b, i) => { b.row = 33 + i; });
-  t._isCustom = true; saveLocalOverlay(); setDirty(true, true); renderScoreboard(t); renderPartB(t);
+  t._isCustom = true; saveLocalOverlay(); snapshotTeacherToStore(currentQuarter, t); setDirty(true, true);
+  renderScoreboard(t); renderPartB(t); renderPrintPreview();
 }
 
 // =========================================================================
@@ -5717,7 +5807,7 @@ async function syncCurrentTeacher(notify = false) {
       t.partB.forEach(item => { item.sl = null; item.cl = null; item.td = null; });
     } else {
       const mapA = {}; (data.partA || []).forEach(x => { mapA[x.row] = x; });
-      t.partA.forEach(item => { const r = mapA[item.row]; if (r) { item.selfScore = r.selfScore; item.orgScore = r.orgScore; if (!r.noteIsFormula) item.note = r.note; } });
+      t.partA.forEach(item => { const r = mapA[item.row]; if (r) { if (r.code) item.code = r.code; if (r.content) item.content = r.content; if (r.guide !== undefined && r.guide !== '') item.guide = r.guide; item.selfScore = r.selfScore; item.orgScore = r.orgScore; if (!r.noteIsFormula) item.note = r.note; } });
       if (Array.isArray(data.partB) && data.partB.length) {
         t.partB = data.partB.map(r => ({ row: r.row, axis: r.axis, code: r.code, isKey: !!r.isKey, task: r.task, weight: r.weight, sl: r.sl, cl: r.cl, td: r.td, evidence: r.evidence || '', evidenceIsFormula: !!r.evidenceIsFormula }));
       }
@@ -5762,8 +5852,8 @@ async function saveToGoogleSheets() {
 
   const payload = {
     action: 'saveScores', quarter: currentQuarter, masterSheet: t.masterSheet, origSheet: t.sheet, orgName: t.orgName, teacherName: t.name,
-    mode: currentMode, pin: getAccessToken(), bghKey: getAccessToken(), accessToken: getAccessToken(), structureChanged: structureDirty, extraNote: document.getElementById('extraNote').value.trim(),
-    partA: t.partA.map(x => ({ row: x.row, code: x.code, selfScore: x.selfScore, orgScore: x.orgScore, note: x.note })),
+    mode: currentMode, token: getAccessToken(), pin: getAccessToken(), bghKey: getAccessToken(), accessToken: getAccessToken(), structureChanged: structureDirty, partAChanged: partADirty, extraNote: document.getElementById('extraNote').value.trim(),
+    partA: t.partA.map(x => ({ row: x.row, code: x.code, content: x.content, guide: x.guide, selfScore: x.selfScore, orgScore: x.orgScore, note: x.note })),
     partB: t.partB.map(x => ({ row: x.row, axis: x.axis, code: x.code, isKey: !!x.isKey, task: x.task, weight: x.weight, sl: x.sl, cl: x.cl, td: x.td, evidence: (x.evidenceIsFormula && !structureDirty) ? undefined : x.evidence }))
   };
   try {
@@ -5772,7 +5862,7 @@ async function saveToGoogleSheets() {
     if (!res.ok) throw new Error(res.error || 'Google Sheets từ chối lưu');
     t.extraNotes = { ...(t.extraNotes || {}), [currentQuarter]: payload.extraNote };
     snapshotTeacherToStore(currentQuarter, t);
-    if (structureDirty) saveLocalOverlay();
+    if (structureDirty || partADirty) saveLocalOverlay();
     setDirty(false); liveSchoolCache = null;
     if (canViewOrgSummary()) renderOrgSummary();
     if (canViewAll()) renderSchoolDashboard();
