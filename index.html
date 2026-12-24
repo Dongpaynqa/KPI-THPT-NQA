@@ -2460,22 +2460,42 @@ function hydratePartBArray(bArr) {
   }));
 }
 
+function buildPartAForQuarter(schemaA, aVals, q) {
+  return schemaA.map((s, i) => {
+    const base = { ...s };
+    if (q === 'Q1') {
+      return { ...base, selfScore: aVals[i][0], orgScore: aVals[i][1], note: aVals[i][2] || '' };
+    }
+    // Quý II+: giữ nguyên 22 tiêu chí chuẩn QĐ 533/QĐ-NQA (cập nhật ngữ cảnh Quý II, điểm trống sạch để tự chấm Q2)
+    let guideQ2 = String(base.guide || '');
+    if (base.code === 'A3.a') guideQ2 = 'Trường+: 2,0 | Tổ: 1,5 | Đang hoàn thiện SKKN/GP Q2: 1,0 | Không: 0';
+    return { ...base, guide: guideQ2, selfScore: null, orgScore: null, note: '' };
+  });
+}
+
 const ORGS = COMPACT_SCHOOL.map(org => ({
   id: org.id, name: org.name, short: org.short, prefix: org.prefix, schemaA: org.schemaA,
   teachers: org.teachers.map(t => {
+    const q1PartA = buildPartAForQuarter(org.schemaA, t.aVals, 'Q1');
     const q1PartB = hydratePartBArray(t.bItems);
+    const q2PartA = buildPartAForQuarter(org.schemaA, t.aVals, 'Q2');
     const q2Raw = Q2_PROFILES[t.masterSheet];
     const q2Snap = q2Raw ? {
-      periods: q2Raw.p, assignment: q2Raw.a, partB: hydratePartBArray(q2Raw.b)
-    } : null;
+      periods: q2Raw.p, assignment: q2Raw.a,
+      partA: q2PartA.map(x => ({ ...x })),
+      partB: hydratePartBArray(q2Raw.b)
+    } : {
+      periods: t.periods, assignment: t.assignment,
+      partA: q2PartA.map(x => ({ ...x })),
+      partB: q1PartB.map(x => ({ ...x, sl: null, cl: null, td: null }))
+    };
     return {
       ...t,
-      partA: org.schemaA.map((s, i) => ({
-        ...s, selfScore: t.aVals[i][0], orgScore: t.aVals[i][1], note: t.aVals[i][2] || ''
-      })),
+      partA: q1PartA.map(x => ({ ...x })),
       partB: q1PartB.map(x => ({ ...x })),
-      _q1: { periods: t.periods, assignment: t.assignment, partB: q1PartB.map(x => ({ ...x })) },
-      _q2: q2Snap
+      _q1: { periods: t.periods, assignment: t.assignment, partA: q1PartA.map(x => ({ ...x })), partB: q1PartB.map(x => ({ ...x })) },
+      _q2: q2Snap,
+      _customQ: { Q1: false, Q2: false, Q3: false, Q4: false }
     };
   })
 }));
@@ -2491,8 +2511,14 @@ const QUARTERS_META = {
   Q3: { code: 'Q3', short: 'Quý III', full: 'Quý III (Tháng 3, 4, 5/2027)',     range: 'T3–5/2027' },
   Q4: { code: 'Q4', short: 'Quý IV',  full: 'Quý IV (Tháng 6/2027)',            range: 'T6/2027' }
 };
-let currentQuarter = localStorage.getItem('kpi_nqa_cur_quarter') || 'Q2';
-if (!QUARTERS_META[currentQuarter]) currentQuarter = 'Q1';
+let urlQuarterParam = '';
+try {
+  const spQ = new URLSearchParams(window.location.search);
+  const qv = (spQ.get('q') || spQ.get('quarter') || '').toUpperCase().trim();
+  if (QUARTERS_META[qv]) urlQuarterParam = qv;
+} catch (_) {}
+let currentQuarter = urlQuarterParam || localStorage.getItem('kpi_nqa_cur_quarter') || 'Q2';
+if (!QUARTERS_META[currentQuarter]) currentQuarter = 'Q2';
 let quarterLocks = { Q1: {locked:false}, Q2: {locked:false}, Q3: {locked:false}, Q4: {locked:false} };
 // Cache per-quarter member scores: quarterStore[Q][masterSheet] = { partA, partB }
 const quarterStore = { Q1: {}, Q2: {}, Q3: {}, Q4: {} };
@@ -2511,6 +2537,7 @@ function snapshotTeacherToStore(q, t) {
 }
 
 function restoreOrBlankQuarterForTeacher(q, t) {
+  if (!t) return;
   const cached = quarterStore[q][t.masterSheet];
   if (cached) {
     if (cached.periods !== undefined) t.periods = cached.periods;
@@ -2523,19 +2550,21 @@ function restoreOrBlankQuarterForTeacher(q, t) {
     if (t._q1) {
       t.periods = t._q1.periods;
       t.assignment = t._q1.assignment;
+      t.partA = t._q1.partA.map(x => ({ ...x }));
       t.partB = t._q1.partB.map(x => ({ ...x }));
     }
     return;
   }
-  // Quý II (và Q3/Q4 khởi tạo từ PCCM mới nhất 7.12): nạp đúng phân công & danh mục nhiệm vụ Quý II
+  // Quý II (và Q3/Q4 kế thừa PCCM 7.12): nạp ĐÚNG phân công, nhóm A và danh mục nhiệm vụ nhóm B của Quý II
   if (t._q2) {
     t.periods = t._q2.periods;
     t.assignment = t._q2.assignment;
+    t.partA = t._q2.partA.map(x => ({ ...x, selfScore: null, orgScore: null, note: '' }));
     t.partB = t._q2.partB.map(x => ({ ...x, sl: null, cl: null, td: null }));
   } else {
+    t.partA.forEach(x => { x.selfScore = null; x.orgScore = null; x.note = ''; });
     t.partB.forEach(x => { x.sl = null; x.cl = null; x.td = null; });
   }
-  t.partA.forEach(x => { x.selfScore = null; x.orgScore = null; x.note = ''; });
 }
 
 function renderQuarterBar() {
@@ -2558,8 +2587,11 @@ function renderQuarterBar() {
 function selectQuarter(newQ) {
   if (newQ === currentQuarter) return;
   if (isDirty && !confirm(`Đang có thay đổi chưa lưu của ${getQM().short}. Chuyển sang ${QUARTERS_META[newQ].short}?`)) return;
-  // Save snapshot of visible teachers for currentQuarter before switching
-  getVisibleTeachersList().forEach(e => snapshotTeacherToStore(currentQuarter, e.t));
+  // Chỉ lưu snapshot của giáo viên đang xem (nếu đã có điểm/thay đổi), tránh ghi cache rỗng cho các GV chưa tải
+  const curTPrev = getCurTeacher();
+  if (curTPrev && (isDirty || isTeacherCustomForQuarter(curTPrev, currentQuarter) || quarterStore[currentQuarter][curTPrev.masterSheet])) {
+    snapshotTeacherToStore(currentQuarter, curTPrev);
+  }
 
   currentQuarter = newQ;
   localStorage.setItem('kpi_nqa_cur_quarter', newQ);
@@ -2571,7 +2603,7 @@ function selectQuarter(newQ) {
   getAllTeachersList().forEach(e => restoreOrBlankQuarterForTeacher(newQ, e.t));
   try {
     const qOv = JSON.parse(localStorage.getItem(getOverlayStorageKey(newQ)) || '[]');
-    if (Array.isArray(qOv)) qOv.forEach(d => { if (!quarterStore[newQ][d.masterSheet]) applyConfigItem(d); });
+    if (Array.isArray(qOv)) qOv.forEach(d => { if (!quarterStore[newQ][d.masterSheet]) applyConfigItem(d, newQ); });
   } catch (_) {}
 
   const lk = quarterLocks[newQ] || { locked: false };
@@ -3074,10 +3106,19 @@ function cleanAssignmentText(txt) {
 function getOverlayStorageKey(q = currentQuarter) {
   return q === 'Q1' ? 'kpi_nqa_custom_overlay' : `kpi_nqa_custom_overlay_${q}`;
 }
+function markTeacherCustomForQuarter(t, q = currentQuarter) {
+  if (!t) return;
+  if (!t._customQ) t._customQ = { Q1: false, Q2: false, Q3: false, Q4: false };
+  t._customQ[q] = true;
+  markTeacherCustomForQuarter(t, currentQuarter);
+}
+function isTeacherCustomForQuarter(t, q = currentQuarter) {
+  return !!(t && t._customQ && t._customQ[q]);
+}
 function saveLocalOverlay() {
   const custom = [];
   ORGS.forEach(o => o.teachers.forEach(t => {
-    if (t._isCustom) {
+    if (isTeacherCustomForQuarter(t, currentQuarter)) {
       const partAMeta = {};
       (t.partA || []).forEach(x => { partAMeta[String(x.row)] = { code: x.code, content: x.content, guide: x.guide }; });
       custom.push({
@@ -3089,7 +3130,7 @@ function saveLocalOverlay() {
   }));
   localStorage.setItem(getOverlayStorageKey(currentQuarter), JSON.stringify(custom));
 }
-function applyConfigItem(d) {
+function applyConfigItem(d, forQuarter = currentQuarter) {
   if (!d || !d.masterSheet) return;
   const org = ORGS.find(o => o.id === d.orgId) || ORGS.find(o => d.masterSheet.startsWith(o.prefix + '_'));
   if (!org) return;
@@ -3150,7 +3191,7 @@ function applyConfigItem(d) {
         evidence: b.evidence || '', evidenceIsFormula: !!b.isKey
       }));
     }
-    t._isCustom = true;
+    markTeacherCustomForQuarter(t, forQuarter);
     if (typeof loggedAccount !== 'undefined' && loggedAccount && loggedAccount.masterSheet === t.masterSheet && d.name && loggedAccount.name !== d.name) {
       loggedAccount.name = d.name;
       if (typeof saveAuthSession === 'function' && authSessionToken) saveAuthSession(authSessionToken, loggedAccount, !!localStorage.getItem(AUTH_LS_KEY));
@@ -3160,15 +3201,14 @@ function applyConfigItem(d) {
 }
 function loadLocalOverlay() {
   try {
-    // Khởi tạo trước trạng thái theo đúng Quý đang chọn (Q1 hoặc Q2 theo 7.12 PCCM)
+    // Nạp đúng dữ liệu nền theo Quý đang mở (Q1 giữ nguyên đầu năm; Q2 nạp 7.12 PCCM) — không ghi đè cache rỗng
     ORGS.forEach(o => o.teachers.forEach(t => {
-      snapshotTeacherToStore('Q1', t);
-      if (currentQuarter !== 'Q1') restoreOrBlankQuarterForTeacher(currentQuarter, t);
+      restoreOrBlankQuarterForTeacher(currentQuarter, t);
     }));
     const arr = JSON.parse(localStorage.getItem(getOverlayStorageKey(currentQuarter)) || '[]');
-    if (Array.isArray(arr)) arr.forEach(applyConfigItem);
+    if (Array.isArray(arr)) arr.forEach(d => applyConfigItem(d, currentQuarter));
     const delArr = JSON.parse(localStorage.getItem('kpi_nqa_deleted_sheets') || '[]');
-    if (Array.isArray(delArr)) delArr.forEach(ms => applyConfigItem({ masterSheet: ms, deleted: true }));
+    if (Array.isArray(delArr)) delArr.forEach(ms => applyConfigItem({ masterSheet: ms, deleted: true }, currentQuarter));
   } catch (_) {}
 }
 
@@ -3336,9 +3376,10 @@ function renderMeta(t) {
         <span class="chip chip-teal">Sheet: ${escapeHtml(t.masterSheet)}</span>
         <span class="chip">${escapeHtml(t.group)}</span>
         ${t.code ? `<span class="chip">${escapeHtml(t.code)}</span>` : ''}
-        ${t.periods ? `<span class="chip chip-purple">${escapeHtml(String(t.periods))}</span>` : ''}
+        ${t.periods ? `<span class="chip chip-purple">${escapeHtml(typeof t.periods === 'number' ? String(t.periods).replace('.', ',') + ' tiết/tuần' : String(t.periods))}</span>` : ''}
+        <span class="chip" style="background:${currentQuarter === 'Q1' ? '#DBEAFE;color:#1E40AF' : '#DCFCE7;color:#166534'};font-weight:700;">${currentQuarter === 'Q1' ? '📘 Quý I (PCCM đầu năm)' : (['BAN_GIAM_HIEU','VAN_PHONG'].includes(t.orgId) ? '📗 ' + getQM().short + ' (Giữ nguyên)' : '📗 ' + getQM().short + ' (7.12 PCCM)')}</span>
       </div>
-      <div><strong>Phân công:</strong> ${escapeHtml(cleanAssign || 'Chưa cập nhật')}</div>
+      <div><strong>Phân công (${getQM().short}):</strong> ${escapeHtml(cleanAssign || 'Chưa cập nhật')}</div>
     </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
       <button type="button" class="btn btn-outline btn-sm" onclick="openMemberModal('edit')">✏️ Sửa thông tin</button>
@@ -5124,7 +5165,7 @@ async function submitMemberForm() {
       if (!res.ok) throw new Error(res.error || 'Lỗi lưu trên Google Trang tính');
     }
     if (memberModalMode === 'add') { org.teachers.push(targetTeacher); curOrgIdx = orgIdx; curTIdx = org.teachers.length - 1; }
-    else { Object.assign(targetTeacher, { name, role, group, code, periods, assignment, _isCustom: true }); }
+    else { Object.assign(targetTeacher, { name, role, group, code, periods, assignment }); markTeacherCustomForQuarter(targetTeacher, currentQuarter); }
     if (typeof loggedAccount !== 'undefined' && loggedAccount && loggedAccount.masterSheet === targetTeacher.masterSheet && loggedAccount.name !== name) {
       loggedAccount.name = name;
       if (typeof saveAuthSession === 'function' && authSessionToken) saveAuthSession(authSessionToken, loggedAccount, !!localStorage.getItem(AUTH_LS_KEY));
@@ -5254,7 +5295,7 @@ function submitPartAForm() {
   it.content = content;
   it.guide = guide;
   it.note = note;
-  t._isCustom = true;
+  markTeacherCustomForQuarter(t, currentQuarter);
   saveLocalOverlay();
   snapshotTeacherToStore(currentQuarter, t);
   setDirty(true, false, true);
@@ -5301,7 +5342,7 @@ function submitTaskForm() {
   const order = { T1: 1, T2: 2, T3: 3, T4: 4, T5: 5, T6: 6 };
   t.partB.sort((a, b) => (order[a.axis] || 9) - (order[b.axis] || 9));
   t.partB.forEach((b, i) => { b.row = 33 + i; });
-  t._isCustom = true; saveLocalOverlay(); snapshotTeacherToStore(currentQuarter, t); setDirty(true, true); closeModal('taskModal');
+  markTeacherCustomForQuarter(t, currentQuarter); saveLocalOverlay(); snapshotTeacherToStore(currentQuarter, t); setDirty(true, true); closeModal('taskModal');
   renderScoreboard(t); renderPartB(t); renderPrintPreview();
   showToast('✅ Đã cập nhật mục nhiệm vụ Phần B! Bấm "💾 LƯU LÊN SHEETS" để lưu & đồng bộ ngay trên Word / Excel / PDF.', 'ok');
 }
@@ -5310,7 +5351,7 @@ function deleteTask(idx) {
   if (t.partB.length <= 1) { showToast('Phải giữ ít nhất 1 mục nhiệm vụ!', 'err'); return; }
   if (!confirm(`Xóa mục "${t.partB[idx].code}" khỏi phiếu của ${t.name}?`)) return;
   t.partB.splice(idx, 1); t.partB.forEach((b, i) => { b.row = 33 + i; });
-  t._isCustom = true; saveLocalOverlay(); snapshotTeacherToStore(currentQuarter, t); setDirty(true, true);
+  markTeacherCustomForQuarter(t, currentQuarter); saveLocalOverlay(); snapshotTeacherToStore(currentQuarter, t); setDirty(true, true);
   renderScoreboard(t); renderPartB(t); renderPrintPreview();
 }
 
@@ -5330,9 +5371,10 @@ function getTeacherSummaryRow(entry, globalStt) {
   const grpLocal = t.group.includes('Nhóm 1') ? 'Nhóm 1' : 'Nhóm 2';
   const remote = liveSchoolCache ? liveSchoolCache[t.masterSheet] : null;
   if (remote) {
-    const resolvedName = t._isCustom ? t.name : (remote.name || t.name);
-    const resolvedRole = t._isCustom ? t.role : stripEmbeddedCodeFromRole(remote.role || t.role, t.code);
-    const resolvedGroup = t._isCustom ? grpLocal : (remote.group || grpLocal);
+    const isCustQ = isTeacherCustomForQuarter(t, currentQuarter);
+    const resolvedName = isCustQ ? t.name : (remote.name || t.name);
+    const resolvedRole = isCustQ ? t.role : stripEmbeddedCodeFromRole(remote.role || t.role, t.code);
+    const resolvedGroup = isCustQ ? grpLocal : (remote.group || grpLocal);
     return {
       globalStt, stt: entry.tIdx + 1, orgIdx: entry.orgIdx, tIdx: entry.tIdx,
       orgName: t.orgName, orgShort: t.orgShort, name: resolvedName, role: resolvedRole,
@@ -5657,7 +5699,26 @@ async function syncRemoteConfig() {
     if (data.ok) {
       if (Array.isArray(data.items) && data.items.length) {
         data.items.forEach(it => {
-          if (canViewAll() || !it.orgId || canViewOrg(it.orgId)) applyConfigItem(it.data);
+          if (!(canViewAll() || !it.orgId || canViewOrg(it.orgId))) return;
+          const d = it.data || {};
+          const itemQ = d.quarter || 'Q1';
+          if (currentQuarter === 'Q1') {
+            if (itemQ !== 'Q1') return;
+            applyConfigItem(d, 'Q1');
+          } else {
+            // Ở Quý II+: chỉ áp dụng thay đổi thuộc đúng Quý đang chọn (hoặc thêm/xóa thành viên toàn trường mà không ghi đè nhiệm vụ Q2!)
+            if (it.actionType === 'DELETE_MEMBER' || d.deleted) {
+              applyConfigItem(d, currentQuarter);
+            } else if (itemQ === currentQuarter) {
+              applyConfigItem(d, currentQuarter);
+            } else if (it.actionType === 'ADD_MEMBER') {
+              // Chỉ thêm thành viên mới nếu chưa tồn tại trên web; không ghi đè nhiệm vụ 7.12 PCCM của GV có sẵn
+              const orgCheck = ORGS.find(o => o.id === d.orgId);
+              if (orgCheck && !orgCheck.teachers.some(x => x.masterSheet === d.masterSheet)) {
+                applyConfigItem({ ...d, partB: null }, currentQuarter);
+              }
+            }
+          }
         });
       }
       if (data.quarterLocks) { quarterLocks = data.quarterLocks; renderQuarterBar(); }
@@ -5803,7 +5864,7 @@ async function syncCurrentTeacher(notify = false) {
         if (exEl && !isDirty) exEl.value = p.extraNote;
       }
       if (profileChanged) {
-        t._isCustom = true;
+        markTeacherCustomForQuarter(t, currentQuarter);
         saveLocalOverlay();
         populateTeacherSelect();
         if (typeof loggedAccount !== 'undefined' && loggedAccount && loggedAccount.masterSheet === t.masterSheet && loggedAccount.name !== t.name) {
@@ -5814,15 +5875,20 @@ async function syncCurrentTeacher(notify = false) {
       }
     }
     if (data.hasData === false && currentQuarter !== 'Q1') {
-      if (t._q2 && !t._isCustom) {
+      if (t._q2 && !isTeacherCustomForQuarter(t, currentQuarter)) {
         t.periods = t._q2.periods;
         t.assignment = t._q2.assignment;
+        t.partA = t._q2.partA.map(x => ({ ...x, selfScore: null, orgScore: null, note: '' }));
         t.partB = t._q2.partB.map(x => ({ ...x, sl: null, cl: null, td: null }));
       } else {
+        t.partA.forEach(item => { item.selfScore = null; item.orgScore = null; item.note = ''; });
         t.partB.forEach(item => { item.sl = null; item.cl = null; item.td = null; });
       }
-      t.partA.forEach(item => { item.selfScore = null; item.orgScore = null; item.note = ''; });
     } else {
+      if (currentQuarter !== 'Q1') {
+        if (data.periods !== undefined && data.periods !== null && data.periods !== '') t.periods = data.periods;
+        if (data.assignment) t.assignment = data.assignment;
+      }
       const mapA = {}; (data.partA || []).forEach(x => { mapA[x.row] = x; });
       t.partA.forEach(item => { const r = mapA[item.row]; if (r) { if (r.code) item.code = r.code; if (r.content) item.content = r.content; if (r.guide !== undefined && r.guide !== '') item.guide = r.guide; item.selfScore = r.selfScore; item.orgScore = r.orgScore; if (!r.noteIsFormula) item.note = r.note; } });
       if (Array.isArray(data.partB) && data.partB.length) {
